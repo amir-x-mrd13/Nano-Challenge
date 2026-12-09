@@ -1,70 +1,17 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const client = window.nanoSupabase;
-  const loginPanel = document.getElementById('loginPanel');
-  const submissionsPanel = document.getElementById('submissionsPanel');
-  if (!loginPanel || !submissionsPanel || !client) return;
-  const loginForm = document.getElementById('loginForm');
-  const loginMessage = document.getElementById('loginMessage');
-  const adminMessage = document.getElementById('adminMessage');
-  const rows = document.getElementById('ideasRows');
-  const say = (el, text, error = false) => { el.textContent = text; el.classList.remove('hidden'); el.style.borderColor = error ? '#a94b59' : ''; };
-
-  async function checkSession() {
-    const { data: { session } } = await client.auth.getSession();
-    if (session) await loadIdeas();
-    else { submissionsPanel.classList.add('hidden'); loginPanel.classList.remove('hidden'); }
-  }
-
-  loginForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const button = loginForm.querySelector('button'); button.disabled = true;
-    say(loginMessage, 'در حال ورود...');
-    const { error } = await client.auth.signInWithPassword({
-      email: document.getElementById('adminEmail').value.trim(),
-      password: document.getElementById('adminPassword').value
-    });
-    button.disabled = false;
-    if (error) return say(loginMessage, 'ورود انجام نشد. ایمیل، رمز عبور و دسترسی مدیر را بررسی کنید.', true);
-    await loadIdeas();
-  });
-
-  async function loadIdeas() {
-    loginPanel.classList.add('hidden'); submissionsPanel.classList.remove('hidden');
-    say(adminMessage, 'در حال دریافت ایده‌ها...'); rows.replaceChildren();
-    const { data, error } = await client.from('ideas').select('*').order('created_at', { ascending: false });
-    if (error) {
-      console.error(error);
-      say(adminMessage, 'دسترسی مدیر تأیید نشد یا دریافت اطلاعات با خطا روبه‌رو شد. ابتدا اسکریپت امن مدیران را اجرا و حساب مدیر را ثبت کنید.', true);
-      return;
-    }
-    say(adminMessage, `${data.length} ایده دریافت شد.`);
-    if (!data.length) { const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=7; td.className='empty'; td.textContent='هنوز ایده‌ای ثبت نشده است.'; tr.append(td); rows.append(tr); return; }
-    for (const idea of data) {
-      const tr = document.createElement('tr');
-      for (const value of [idea.full_name, idea.invention_title, idea.description, idea.field || '—', new Date(idea.created_at).toLocaleString('fa-IR'), idea.status]) {
-        const td=document.createElement('td'); td.textContent=value; tr.append(td);
-      }
-      const actions=document.createElement('td');
-      if (idea.status !== 'approved') actions.append(makeAction('تأیید', 'approved', idea.id));
-      if (idea.status !== 'rejected') actions.append(makeAction('رد', 'rejected', idea.id));
-      if (idea.status !== 'pending') actions.append(makeAction('بازگردانی به انتظار', 'pending', idea.id));
-      tr.append(actions); rows.append(tr);
-    }
-  }
-
-  function makeAction(label, status, id) {
-    const button=document.createElement('button'); button.type='button'; button.className='btn secondary'; button.style.margin='3px'; button.textContent=label;
-    button.addEventListener('click', async () => {
-      button.disabled=true;
-      const { error } = await client.from('ideas').update({ status }).eq('id', id);
-      if (error) { console.error(error); say(adminMessage, 'تغییر وضعیت انجام نشد. مجوز مدیر را بررسی کنید.', true); button.disabled=false; return; }
-      await loadIdeas();
-    });
-    return button;
-  }
-
-  document.getElementById('logoutButton').addEventListener('click', async () => {
-    await client.auth.signOut(); await checkSession();
-  });
-  checkSession();
+document.addEventListener('DOMContentLoaded',()=>{
+ const api=window.NanoAdmin,login=document.getElementById('loginPanel'),panel=document.getElementById('submissionsPanel');
+ if(!api||!login||!panel)return;
+ const form=document.getElementById('loginForm'),lm=document.getElementById('loginMessage'),msg=document.getElementById('adminMessage'),rows=document.getElementById('ideasRows');
+ const say=(el,t,bad=false)=>{el.textContent=t;el.classList.remove('hidden');el.style.borderColor=bad?'#a94b59':'';};
+ async function session(){
+  if(api.hasSession()) { try { await api.verify(); login.classList.add('hidden');panel.classList.remove('hidden');await load();return; } catch { sessionStorage.removeItem('nanoAdminSessionV1'); } }
+  panel.classList.add('hidden');login.classList.remove('hidden');
+ }
+ form.addEventListener('submit',async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;say(lm,'در حال بررسی رمز...');try{await api.login(document.getElementById('adminPin').value);form.reset();await session();}catch(err){say(lm,err.message||'ورود انجام نشد.',true);}finally{b.disabled=false;}});
+ async function load(){say(msg,'در حال دریافت آثار...');rows.replaceChildren();try{const {data=[]}=await api.listIdeas();say(msg,`${data.length} اثر دریافت شد.`);if(!data.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=7;td.className='empty';td.textContent='هنوز اثری ثبت نشده است.';tr.append(td);rows.append(tr);return;}for(const idea of data){const tr=document.createElement('tr');for(const v of [idea.full_name,idea.invention_title,idea.description,idea.field||'—',new Date(idea.created_at).toLocaleString('fa-IR'),idea.status==='pending'?'در انتظار بررسی':idea.status==='approved'?'تأییدشده':'ردشده']){const td=document.createElement('td');td.textContent=v??'—';tr.append(td);}const actions=document.createElement('td');if(idea.status!=='approved')actions.append(action('تأیید','approved',idea.id));if(idea.status!=='rejected')actions.append(action('رد','rejected',idea.id));if(idea.status!=='pending')actions.append(action('بازگردانی','pending',idea.id));tr.append(actions);rows.append(tr);}}catch(err){say(msg,err.message||'دریافت آثار ممکن نشد.',true);}}
+ function action(label,status,id){const b=document.createElement('button');b.type='button';b.className='btn secondary';b.style.margin='3px';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await api.setStatus(id,status);await load();}catch(err){say(msg,err.message||'تغییر وضعیت انجام نشد.',true);b.disabled=false;}};return b;}
+ document.getElementById('refreshButton').onclick=load;document.getElementById('logoutButton').onclick=()=>api.logout();
+ // Refresh periodically so new student submissions appear without manual reload.
+ setInterval(()=>{if(api.hasSession()&&!document.hidden)load();},12000);
+ session();
 });
